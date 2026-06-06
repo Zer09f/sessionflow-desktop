@@ -1,4 +1,18 @@
 fn main() {
+    // The release installer should launch the desktop app directly without
+    // allocating a transient black console window on Windows.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && std::env::var("PROFILE").as_deref() == Ok("release")
+    {
+        match std::env::var("CARGO_CFG_TARGET_ENV").as_deref() {
+            Ok("msvc") => println!(
+                "cargo:rustc-link-arg-bin=sessionflow-desktop=/SUBSYSTEM:WINDOWS"
+            ),
+            Ok("gnu") => println!("cargo:rustc-link-arg-bin=sessionflow-desktop=-mwindows"),
+            _ => {}
+        }
+    }
+
     // Workaround: GCC 15's preprocessor rejects non-C tokens in RC files,
     // causing windres "preprocessing failed" when embed-resource compiles
     // the .rc file. We prepend a wrapper directory to PATH that contains

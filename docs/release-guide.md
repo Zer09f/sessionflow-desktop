@@ -139,6 +139,14 @@ src-tauri/target/release/bundle/
 └── nsis/         → .exe 安装包
 ```
 
+为确认安装后启动时不会先弹出黑色 CMD 窗口，Windows 构建完成后可额外校验主程序是 GUI 子系统：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/verify-windows-gui-subsystem.ps1 -ExePath src-tauri/target/release/sessionflow-desktop.exe
+```
+
+GitHub Actions 的 tag 发布流程也会在上传 Release 产物前自动执行这项校验。
+
 ### macOS 本地构建
 
 ```bash

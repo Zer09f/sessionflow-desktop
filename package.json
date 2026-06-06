@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "latest",
+    "@types/node": "^25.9.2",
     "@vitejs/plugin-vue": "latest",
     "typescript": "latest",
     "vite": "latest",

@@ -398,20 +398,44 @@ code {
 }
 
 .export-group {
-  display: flex;
-  align-items: center;
+  display: inline-flex;
+  align-items: stretch;
+  height: 40px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
 }
+
+.export-group .secondary-button {
+  height: 100%;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  transform: none;
+}
+
+.export-group .secondary-button:hover:not(:disabled) {
+  background: var(--surface-soft);
+  border-color: transparent;
+  transform: none;
+  box-shadow: none;
+}
+
 .export-group .export-btn {
+  padding: 0 16px;
   border-radius: 8px 0 0 8px;
-  border-right: none;
+  border-right: 1px solid var(--border);
 }
 .export-format-btn {
   border-radius: 0 8px 8px 0 !important;
-  padding: 0 8px !important;
-  min-width: 28px;
+  padding: 0 !important;
+  width: 40px;
+  min-width: 40px;
 }
 .export-format-wrapper {
   position: relative;
+  display: flex;
 }
 .export-menu {
   position: absolute;
@@ -866,16 +890,23 @@ select:focus {
 .bar-chart {
   display: flex;
   align-items: flex-end;
+  justify-content: flex-start;
   gap: 8px;
   height: 220px;
   padding-top: 10px;
   overflow-x: auto;
   border-bottom: 1px solid var(--border);
   padding-bottom: 4px;
+  scrollbar-gutter: stable;
+}
+
+.bar-chart-compare {
+  gap: 6px;
+  overflow-x: hidden;
 }
 
 .bar {
-  flex: 1;
+  flex: 0 0 clamp(22px, 3vw, 34px);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -885,13 +916,24 @@ select:focus {
   min-width: 18px;
 }
 
+.bar-chart-compare .bar {
+  flex: 1 1 0;
+  min-width: 10px;
+  max-width: 56px;
+}
+
 .bar-fill {
   width: 100%;
+  max-width: 34px;
   border-radius: 4px 4px 0 0;
   background: linear-gradient(to top, var(--accent), #10b981);
   transition: height 0.6s cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
   opacity: 0.85;
+}
+
+.bar-chart-compare .bar-fill {
+  max-width: 42px;
 }
 
 .bar:hover .bar-fill {

@@ -9,6 +9,15 @@ const exportFormat = ref<ExportFormat>("json");
 const showExportMenu = ref(false);
 
 type SourceTab = "codex" | "claude" | "opencode" | "gemini";
+type ActivityGranularity = "day" | "week" | "month";
+
+interface ActivityEntry {
+  key: string;
+  label: string;
+  title: string;
+  count: number;
+  granularity: ActivityGranularity;
+}
 
 interface TabMeta {
   label: string;
@@ -176,7 +185,7 @@ const summary = computed(() => {
   };
 });
 
-const dayEntries = computed(() => {
+const dayEntries = computed<ActivityEntry[]>(() => {
   const counts = aggregateDays(filteredSessions.value);
   const keys = Object.keys(counts).sort();
   if (!keys.length) return [];
@@ -184,21 +193,40 @@ const dayEntries = computed(() => {
   const rangeDays = src().range.value === "all" ? null : Number(src().range.value);
   const today = formatDate(new Date());
 
-  const entries: Array<{ day: string; count: number }> = [];
-  const end = new Date(`${today}T00:00:00`);
+  const end = new Date(`${rangeDays ? today : keys.at(-1)!}T00:00:00`);
   const start = rangeDays
     ? new Date(end.getTime() - (rangeDays - 1) * 24 * 60 * 60 * 1000)
     : new Date(`${keys[0]}T00:00:00`);
+  const totalDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / dayMs) + 1);
+  const granularity = activityGranularity(totalDays);
 
+  if (granularity === "week") return buildWeeklyActivity(counts, start, end);
+  if (granularity === "month") return buildMonthlyActivity(counts, start, end);
+
+  const entries: ActivityEntry[] = [];
   for (const cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
     const key = formatDate(cursor);
-    entries.push({ day: key, count: counts[key] ?? 0 });
+    const count = counts[key] ?? 0;
+    entries.push({
+      key,
+      label: key.slice(5),
+      title: `${key}: ${count} 个会话`,
+      count,
+      granularity,
+    });
   }
 
-  return rangeDays ? entries : entries.slice(-90);
+  return entries;
 });
 
 const maxDayCount = computed(() => Math.max(...dayEntries.value.map((entry) => entry.count), 1));
+
+const activityChartHint = computed(() => {
+  const granularity = dayEntries.value[0]?.granularity;
+  if (granularity === "week") return "按周汇总的会话频度，便于比较长周期趋势";
+  if (granularity === "month") return "按月汇总的会话频度，便于比较长期趋势";
+  return "按会话更新时间排布的每日会话频度";
+});
 
 const roleEntries = computed(() => {
   const counts = aggregateRoles(filteredSessions.value);
@@ -595,6 +623,74 @@ function aggregateDays(items: CodexSession[]) {
   }, {});
 }
 
+function activityGranularity(totalDays: number): ActivityGranularity {
+  if (totalDays > 180) return "month";
+  if (totalDays > 45) return "week";
+  return "day";
+}
+
+function buildWeeklyActivity(counts: Record<string, number>, start: Date, end: Date): ActivityEntry[] {
+  const entries: ActivityEntry[] = [];
+  const cursor = startOfWeek(start);
+
+  while (cursor <= end) {
+    const weekStart = new Date(cursor);
+    const weekEnd = new Date(Math.min(cursor.getTime() + 6 * dayMs, end.getTime()));
+    let count = 0;
+
+    for (const day = new Date(weekStart); day <= weekEnd; day.setDate(day.getDate() + 1)) {
+      count += counts[formatDate(day)] ?? 0;
+    }
+
+    const key = formatDate(weekStart);
+    entries.push({
+      key: `week-${key}`,
+      label: formatShortMonthDay(weekStart),
+      title: `${formatDate(weekStart)} 至 ${formatDate(weekEnd)}: ${count} 个会话`,
+      count,
+      granularity: "week",
+    });
+    cursor.setDate(cursor.getDate() + 7);
+  }
+
+  return entries;
+}
+
+function buildMonthlyActivity(counts: Record<string, number>, start: Date, end: Date): ActivityEntry[] {
+  const entries: ActivityEntry[] = [];
+  const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+
+  while (cursor <= end) {
+    const monthStart = new Date(cursor);
+    const monthEnd = new Date(Math.min(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getTime(), end.getTime()));
+    let count = 0;
+
+    for (const day = new Date(monthStart); day <= monthEnd; day.setDate(day.getDate() + 1)) {
+      count += counts[formatDate(day)] ?? 0;
+    }
+
+    const key = `${monthStart.getFullYear()}-${String(monthStart.getMonth() + 1).padStart(2, "0")}`;
+    entries.push({
+      key: `month-${key}`,
+      label: key.slice(2),
+      title: `${key}: ${count} 个会话`,
+      count,
+      granularity: "month",
+    });
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+
+  return entries;
+}
+
+function startOfWeek(date: Date) {
+  const result = new Date(date);
+  result.setHours(0, 0, 0, 0);
+  const offset = result.getDay() === 0 ? 6 : result.getDay() - 1;
+  result.setDate(result.getDate() - offset);
+  return result;
+}
+
 function topEntry(values: Record<string, number>) {
   return Object.entries(values).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] ?? null;
 }
@@ -620,6 +716,12 @@ function formatDate(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function formatShortMonthDay(date: Date) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${month}-${day}`;
 }
 
 function formatDateTime(value: string) {
@@ -931,8 +1033,8 @@ function makeSample(id: string, title: string, updatedAt: number, count: number,
             <article class="panel panel-wide">
               <div class="panel-header">
                 <div>
-                  <h2>每日活跃</h2>
-                  <p>按会话更新时间排布的会话频度</p>
+                  <h2>活跃趋势</h2>
+                  <p>{{ activityChartHint }}</p>
                 </div>
                 <div class="select-wrapper">
                   <select v-model="src().range.value" aria-label="日期范围">
@@ -943,14 +1045,14 @@ function makeSample(id: string, title: string, updatedAt: number, count: number,
                   </select>
                 </div>
               </div>
-              <div class="bar-chart">
+              <div class="bar-chart" :class="{ 'bar-chart-compare': dayEntries.length >= 6 }">
                 <div v-if="!dayEntries.length" class="is-empty">
                   <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
                   <span>读取历史后显示每日活跃度</span>
                 </div>
-                <div v-for="entry in dayEntries" :key="entry.day" class="bar" :title="`${entry.day}: ${entry.count} 个会话`">
+                <div v-for="entry in dayEntries" :key="entry.key" class="bar" :title="entry.title">
                   <span class="bar-fill" :style="{ height: `${Math.max(3, (entry.count / maxDayCount) * 100)}%` }"></span>
-                  <span class="bar-label">{{ entry.day.slice(5) }}</span>
+                  <span class="bar-label">{{ entry.label }}</span>
                 </div>
               </div>
             </article>
